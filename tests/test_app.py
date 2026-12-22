@@ -120,6 +120,28 @@ def test_failed_ai_call_keeps_the_old_recipe(folder, step):
     assert (folder / "recipe.json").read_text() == "old" and (folder / "edits.json").read_text() == "{}"
 
 
+def test_version_chosen_while_processing_is_kept(folder):
+    ai = FakeAI()
+    match = ai.match_clips
+
+    def choose_meanwhile(*args):
+        (folder / "edits.json").write_text('{"main_source": "video"}')
+        return match(*args)
+    ai.match_clips = choose_meanwhile
+    made = app.process(folder, ai)
+    assert made["main"]["steps_from"] == "video" and not made["unmatched"] and made["steps"][0]["clip"]
+    assert ai.calls.count("match_clips") == 2
+
+
+def test_adding_a_page_never_asks_instagram_again(tmp_path, monkeypatch):
+    link = "https://www.instagram.com/reel/abc/"
+    monkeypatch.setattr(app, "DATA", tmp_path)
+    monkeypatch.setattr(sources, "add_post", lambda *_: pytest.fail("contacted Instagram"))
+    monkeypatch.setattr(sources, "add_page", lambda folder, url: {"text": folder.name})
+    sources.add_by_hand(link, "1 cup rice", data=tmp_path)
+    app._add(SimpleNamespace(link=link, page="https://cook.example/", text=None, video=None))
+
+
 # --- Scoring --------------------------------------------------------------
 
 def test_amount_score():

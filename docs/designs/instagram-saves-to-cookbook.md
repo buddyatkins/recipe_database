@@ -778,6 +778,8 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Verify: `uv run pytest tests/test_cook.py`
   - Result (2026-12-22): both built. Switching uses the text already extracted, so only clips and differences are matched again, and those are kept for switching back. Clip changes made for one version are set aside while another is in use. A real switch of the beef recipe to its video version, on a copy, took 6 seconds. **Not tried on the phone yet.**
 
+**Code review (2026-12-22):** the finished code was reviewed before landing. It found 10 problems: 8 important, 2 minor. All are fixed, with tests. The most visible ones: a step using part of an ingredient showed another source's whole amount beside it, "1 minute 30 seconds" became two timers, and choosing a version while `process` ran was undone.
+
 ## Reality checks
 REALITY: premise-table finding 6 claims: 5 supported by docs, this machine or the 10-post test, unverified=1 (the export keeps folder names) docs/designs/instagram-saves-to-cookbook.md:61
 REALITY: already-done pass origin/master holds only the initial commit e01c470

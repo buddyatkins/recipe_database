@@ -258,3 +258,28 @@ def test_page_is_unused_until_confirmed(tmp_path):
     assert confirmed() == [True]
     s.add_page(folder, "other", lambda url: (RECIPE, url))
     assert confirmed() == [False]
+
+
+def test_the_checked_address_is_the_one_used():
+    def site(request):
+        assert (request.url.host, request.headers["host"]) == ("93.184.215.14", "cook.example")
+        assert request.extensions["sni_hostname"] == "cook.example"
+        return httpx.Response(200, html="hi")
+    assert fetch(site, check=lambda url: "93.184.215.14") == ("hi", "https://cook.example/a")
+
+
+def test_redirect_without_a_location():
+    with pytest.raises(s.SourceError, match="answered 304"):
+        fetch(lambda r: httpx.Response(304))
+
+
+def test_failed_speech_never_means_a_second_download(tmp_path, monkeypatch):
+    calls, prepare = [], s.prepare
+
+    def fail(*_):
+        raise s.SourceError("no model")
+    monkeypatch.setattr(s, "prepare", fail)
+    with pytest.raises(s.SourceError):
+        s.add_post(URL, tmp_path, download=downloader(calls))
+    monkeypatch.setattr(s, "prepare", prepare)
+    assert s.add_post(URL, tmp_path, download=downloader(calls))["caption"] == "2 tbsp oil" and len(calls) == 1

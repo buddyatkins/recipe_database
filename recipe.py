@@ -490,13 +490,16 @@ def check_source(source):
     for number, step in enumerate(recipe["steps"], 1):
         where = f"step {number}"
         _check_step_text(step, everything, list(names.values()), flags, where)
+        known = []
         for use in step.get("uses", []):
             name = names.get(use["ingredient"])
             if name is None:
                 flags.append({"where": where, "claimed": use.get("amount"), "reason": "unknown ingredient"})
-                use["amount"] = None
             else:
                 _check_amount(use, name, source, names.values(), flags, where)
+                known.append(use)
+        if "uses" in step:
+            step["uses"] = known
     recipe["flags"] = flags
     return recipe
 
@@ -673,7 +676,7 @@ def step_amounts(recipe):
     """For each step, what to show beside each ingredient.
 
     "amount" always means the amount for that step. When it is None, "total" is
-    what the whole recipe uses, if known.
+    what the whole recipe uses, if known. "all" means the step uses everything.
     """
     ingredients = {i["id"]: i for i in recipe["ingredients"]}
     steps_using = {}
@@ -691,7 +694,8 @@ def step_amounts(recipe):
                     and not _used_in_parts(ingredient, recipe["steps"])):
                 amount = total
             rows.append({"name": ingredient["name"] if ingredient else use.get("name"),
-                         "amount": amount, "total": None if amount else total})
+                         "amount": amount, "total": None if amount else total,
+                         "all": bool(amount) and amount == total})
         shown.append(rows)
     return shown
 
@@ -709,11 +713,14 @@ def find_times(text):
             continue
         seconds = amount.low * amount.factor
         last = found[-1] if found else None
-        if (last and last["unit"] == "hour" and amount.unit == "minute"
-                and re.fullmatch(r",? (?:and )?", norm[last["stop"]:amount.start])):
-            last.update(stop=amount.end, seconds=last["seconds"] + seconds, unit="minute")
+        between = norm[last["stop"]:amount.start] if last else None
+        if last and amount.factor < last["factor"] and re.fullmatch(r",? (?:and )?", between):  # "1 hour 30 minutes"
+            last.update(stop=amount.end, factor=amount.factor, seconds=last["seconds"] + (0 if last["range"] else seconds))
+        elif last and not last["range"] and re.fullmatch(r" to | ?- ?", between):  # "45 min to 1 hour"
+            last.update(stop=amount.end, factor=amount.factor, range=True)
         else:
-            found.append({"begin": amount.start, "stop": amount.end, "seconds": seconds, "unit": amount.unit})
+            found.append({"begin": amount.start, "stop": amount.end, "seconds": seconds, "factor": amount.factor,
+                          "range": amount.low != amount.high})
     return [{"start": where[f["begin"]], "end": where[f["stop"] - 1] + 1, "seconds": round(f["seconds"])}
             for f in found if f["seconds"] >= 10]  # "a second pan" isn't a time
 

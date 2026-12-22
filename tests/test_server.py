@@ -140,3 +140,17 @@ def test_a_note_written_during_matching_is_kept(site, ai):
     ai.hold.set()
     now = wait_for_match(site)
     assert (now["note"], now["chosen"]) == ("keep", "video")
+
+
+def test_part_of_an_ingredient_is_not_compared_with_the_whole(site, data):
+    path = data / "rice" / "recipe.json"
+    recipe = json.loads(path.read_text())
+    recipe["steps"][0]["uses"][0]["amount"] = "1/2 cup"
+    path.write_text(json.dumps(recipe))
+    assert httpx.get(site + "api/recipes/rice").json()["steps"][0]["uses"][0]["said"] == ["Video says 2 cups in the whole recipe"]
+
+
+def test_a_replaced_video_is_not_played_with_old_clips(site, data):
+    path = data / "rice" / "source.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "video_fingerprint": "new"}))
+    assert httpx.get(site + "api/recipes/rice").json()["video"] is None

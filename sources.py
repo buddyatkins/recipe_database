@@ -142,6 +142,7 @@ def add_post(url, data=DATA, browser=None, download=_download):
     post = _post(name, url, old)
     post.update(creator=info.get("channel") or info.get("uploader"), caption=info.get("description") or "",
                 video=f"{name}.mp4")
+    write_json(folder / "source.json", post)  # so a failure below never means asking Instagram again
     return prepare(folder, post)
 
 
@@ -309,7 +310,7 @@ def find_links(caption):
 
 
 def _check_address(url):
-    """Allow only public web addresses, so a link can't reach the home network."""
+    """Allow only public web addresses, so a link can't reach the home network. Returns one to connect to."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username:
         raise SourceError(f"Only ordinary web links work: {url}")
@@ -320,6 +321,7 @@ def _check_address(url):
         raise SourceError(f"Can't find {parts.hostname}") from None
     if not all(ipaddress.ip_address(a[4][0].partition("%")[0]).is_global for a in found):
         raise SourceError(f"{parts.hostname} is not a public website")
+    return min(found, key=lambda a: a[0] != socket.AF_INET)[4][0]
 
 
 def fetch_page(url, transport=None, check=_check_address):
@@ -329,9 +331,12 @@ def fetch_page(url, transport=None, check=_check_address):
     try:
         with httpx.Client(transport=transport, headers=headers, timeout=10, trust_env=False) as client:
             for _ in range(MAX_REDIRECTS + 1):
-                check(url)
-                with client.stream("GET", url) as response:
-                    if response.is_redirect:
+                address, target = check(url), httpx.URL(url)
+                # Connect to the address just checked. Looking the name up again could give another one.
+                there = target.copy_with(host=address) if isinstance(address, str) else target
+                with client.stream("GET", there, headers={"Host": target.netloc.decode()},
+                                   extensions={"sni_hostname": target.raw_host.decode()}) as response:
+                    if response.has_redirect_location:
                         url = urljoin(url, response.headers["location"])
                         continue
                     if response.status_code != 200:

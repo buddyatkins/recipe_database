@@ -349,3 +349,20 @@ def test_failed_matching_offers_retry(page, ai):
     ai.broken = False
     page.get_by_role("button", name="Retry").click()
     expect(page.get_by_text("1 step · 1 clip")).to_be_visible(timeout=8000)
+
+
+def test_clips_found_while_the_sheet_is_open_appear_after_it(page, ai):
+    ai.hold.clear()
+    page.get_by_role("link", name="Honey rice").click()
+    page.get_by_role("link", name="Video", exact=True).click()
+    page.get_by_role("button", name="Use this version").click()
+    page.get_by_role("button", name="Yes, switch").click()
+    page.get_by_role("link", name="Start cooking").click()
+    page.get_by_role("button", name="All ingredients").click()
+    ai.hold.set()
+    for _ in range(160):
+        if page.evaluate("stale"):
+            break
+        time.sleep(0.05)
+    page.get_by_role("button", name="Close").click()
+    expect(page.locator("video")).to_be_visible()

@@ -8,6 +8,7 @@
 """
 
 import argparse
+import fcntl
 import hmac
 import ipaddress
 import json
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -35,13 +37,24 @@ def _read(path):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
+@contextmanager
+def _changing(folder):
+    """One change at a time to a recipe's files, between the server's threads and other commands."""
+    with open(folder / ".lock", "w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def _chosen(folder):
+    return (_read(folder / "edits.json") or {}).get("main_source")
+
+
 def process(folder, ai=model):
     """Build recipe.json. If anything fails, the previous one stays as it was."""
     folder = Path(folder)
     post = sources.load(folder)
     if post is None:
         raise sources.SourceError(f"No post in {folder.name}. Add it first.")
-    chosen = (_read(folder / "edits.json") or {}).get("main_source")
     video = next((s for s in post["sources"] if s["kind"] == "video"), None)
     if video and "screen_read" not in video:
         video["on_screen"] = ai.read_screen(folder, video)
@@ -52,12 +65,17 @@ def process(folder, ai=model):
     with ThreadPoolExecutor() as pool:
         for source, found in zip(usable, pool.map(lambda s: ai.extract(s, folder), usable)):
             source["recipe"] = found
-    result = rules.build_recipe(usable, chosen)
+    result = rules.build_recipe(usable, _chosen(folder))
     result.update(id=post["id"], url=post["url"], creator=post["creator"], cover=post["cover"],
                   video=post["video_fingerprint"], duration=post["duration"])
-    _keep_matches(result, *_match(folder, post, result, ai))
-    sources.write_json(folder / "recipe.json", result)
-    return result
+    while True:
+        _keep_matches(result, *_match(folder, post, result, ai))
+        with _changing(folder):  # another version may have been chosen on the phone meanwhile
+            result.update(rules.assemble(result["checked"], _chosen(folder)))
+            _use_matches(result)
+            if not result["unmatched"]:
+                sources.write_json(folder / "recipe.json", result)
+                return result
 
 
 def _match(folder, post, made, ai):
@@ -97,7 +115,6 @@ def _use_matches(made):
 
 # --- Switching to another version -----------------------------------------
 
-_files_lock = threading.Lock()  # for changes made from the phone
 _matching = set()  # (folder, ingredients from, steps from) being matched now
 
 
@@ -111,7 +128,7 @@ def choose_version(folder, kind, ai=model):
     The text switches at once. Clips are matched in the background, and asking
     again for the same version retries a failed match.
     """
-    with _files_lock:
+    with _changing(folder):
         made, edits = _read(folder / "recipe.json"), _read(folder / "edits.json") or {}
         result = rules.assemble(made["checked"], kind)
         if kind is not None and (result["main"]["ingredients_from"], result["main"]["steps_from"]) != (kind, kind):
@@ -135,7 +152,7 @@ def choose_version(folder, kind, ai=model):
 def _match_later(folder, made, job, ai):
     try:
         found = _match(folder, sources.load(folder), made, ai)
-        with _files_lock:
+        with _changing(folder):
             now = _read(folder / "recipe.json")
             if now["checked"] == made["checked"] and now["video"] == made["video"]:  # not processed again meanwhile
                 _keep_matches(made, *found)
@@ -146,7 +163,7 @@ def _match_later(folder, made, job, ai):
     except Exception as error:  # the phone shows "Retry"
         print(f"Couldn't match clips for {folder.name}: {error}", file=sys.stderr)
     finally:
-        with _files_lock:
+        with _changing(folder):
             _matching.discard(job)
 
 
@@ -289,7 +306,7 @@ def _parts(text):
 
 def view_recipe(folder):
     """Everything the cook view needs for one recipe, with the owner's edits applied."""
-    with _files_lock:
+    with _changing(folder):
         plain, edits = _read(folder / "recipe.json"), _read(folder / "edits.json") or {}
         matching = _job(folder, plain) in _matching
     made = rules.apply_edits(plain, edits)
@@ -313,7 +330,7 @@ def view_recipe(folder):
         uses = []
         for use, row in zip(step.get("uses", []), rows):
             uses.append({**row, "id": use["ingredient"], "said": [
-                text if row["amount"] else f"{text} in the whole recipe" for text in said.get(use["ingredient"], [])]})
+                text if row["all"] else f"{text} in the whole recipe" for text in said.get(use["ingredient"], [])]})
         steps.append({"text": step["text"], "clip": step.get("clip"), "matched_clip": before.get("clip"),
                       "parts": _parts(step["text"]), "uses": uses})
     video = post.get("video")
@@ -321,7 +338,8 @@ def view_recipe(folder):
         "id": made["id"], "title": _title(made), "creator": made["creator"], "url": made["url"],
         "servings": made["servings"], "note": made["note"], "has_cover": bool(made["cover"]),
         "needs_attention": main["needs_attention"],
-        "video": made["video"][:16] if video and made["video"] and (folder / video).exists() else None,
+        "video": made["video"][:16] if video and made["video"] and made["video"] == post.get("video_fingerprint")
+        and (folder / video).exists() else None,
         "ingredients_from": SOURCE_NAMES.get(main["ingredients_from"]), "steps_from": SOURCE_NAMES.get(main["steps_from"]),
         "ingredients": [{"id": i["id"], "name": i["name"], "amount": i["amount"], "said": said.get(i["id"], [])}
                         for i in made["ingredients"]],
@@ -352,7 +370,7 @@ def save_note(folder, sent, ai):
     note = sent["note"]
     if not isinstance(note, str) or len(note) > NOTE_LIMIT:
         return 400
-    with _files_lock:
+    with _changing(folder):
         path = folder / "edits.json"
         sources.write_json(path, {**(_read(path) or {}), "note": note.strip()})
     return 200
@@ -360,7 +378,7 @@ def save_note(folder, sent, ai):
 
 def save_clip(folder, sent, ai):
     n = sent["step"]
-    with _files_lock:
+    with _changing(folder):
         made, path = _read(folder / "recipe.json"), folder / "edits.json"
         if type(n) is not int or not 0 <= n < len(made["steps"]):
             return 400
@@ -560,7 +578,9 @@ def _add(args):
         text = Path(args.text).read_text(encoding="utf-8") if args.text else None
         post = sources.add_by_hand(args.link, text, args.video)
     else:
-        post = sources.add_post(args.link)
+        post = sources.load(DATA / sources.post_id(args.link)) if args.page else None
+        if not post or not post["sources"]:
+            post = sources.add_post(args.link)
     print(f"Saved {post['id']}: {', '.join(s['kind'] for s in post['sources'])}")
     if args.page:
         page = sources.add_page(DATA / post["id"], args.page)

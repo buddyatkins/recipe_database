@@ -180,7 +180,7 @@ def test_step_text_keeps_its_original_characters():
 def test_step_ingredient_amounts_are_checked():
     checked = r.check_source(source(text="Fry in 1 tbsp oil.", ingredients=[ing("a", "oil")], steps=[
         step("Fry.", use("a", "1 tbsp", "1 tbsp oil"), use("a", "3 tbsp", "1 tbsp oil"), use("zz", "1 cup", "x"))]))
-    assert [u["amount"] for u in checked["steps"][0]["uses"]] == ["1 tbsp", None, None]
+    assert [u["amount"] for u in checked["steps"][0]["uses"]] == ["1 tbsp", None]
     assert len(checked["flags"]) == 2
 
 
@@ -243,8 +243,8 @@ def test_two_source_recipe_links_steps_to_the_ingredient_list():
     recipe = r.build_recipe([caption, video])
     assert (recipe["main"]["ingredients_from"], recipe["main"]["steps_from"]) == ("caption", "video")
     assert r.step_amounts(recipe) == [
-        [{"name": "cold butter", "amount": "4 tbsp", "total": None}],
-        [{"name": "noodles", "amount": None, "total": None}]]
+        [{"name": "cold butter", "amount": "4 tbsp", "total": None, "all": True}],
+        [{"name": "noodles", "amount": None, "total": None, "all": False}]]
 
 
 def test_step_amounts_above_the_total_are_flagged():
@@ -374,6 +374,9 @@ def test_note_is_carried_over_and_missing_edits_are_fine():
     ("Rest 1 hr 15 min, then 5 minutes", [("1 hr 15 min", 4500), ("5 minutes", 300)]),
     ("Rest 1½ hours", [("1½ hours", 5400)]), ("Simmer half an hour", [("half an hour", 1800)]),
     ("🔥 Fry 30 seconds", [("30 seconds", 30)]),
+    ("Cook 1 minute 30 seconds", [("1 minute 30 seconds", 90)]),
+    ("Bake 45 min to 1 hour 15 minutes, then rest 5 minutes", [("45 min to 1 hour 15 minutes", 2700), ("5 minutes", 300)]),
+    ("Bake 1 hour to 1 hour 30 minutes", [("1 hour to 1 hour 30 minutes", 3600)]),
     ("Bake 1 hour or 90 minutes", [("1 hour", 3600), ("90 minutes", 5400)]),
     ("Heat a second pan to 350°F with 2 cups of oil for a few minutes", [])])
 def test_times_for_timers(text, expected):
@@ -390,3 +393,11 @@ def test_clip_edits_replace_reset_and_keep_the_rest():
     assert [s["clip"]["start"] for s in r.apply_edits(recipe, edits)["steps"]] == [0, 6, 0]
     assert r.edit_clip(recipe, edits, 1, 0, 1)["clips"] == [old]
     assert r.edit_clip(recipe, edits, 1, 9, 6) is None
+
+
+def test_a_use_of_an_unknown_ingredient_is_dropped():
+    made = r.check_source({"kind": "caption", "text": "1 cup rice", "recipe": {"servings": None, "ingredients": [
+        {"id": "a", "name": "rice", "amount": "1 cup", "passage": "1 cup rice", "frame": None}],
+        "steps": [{"text": "Fry.", "uses": [{"ingredient": "i9", "amount": None}, {"ingredient": "a", "amount": None}]}]}})
+    assert [u["ingredient"] for u in made["steps"][0]["uses"]] == ["a"]
+    assert [f["reason"] for f in made["flags"]] == ["unknown ingredient"]

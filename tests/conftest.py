@@ -36,7 +36,7 @@ def save_recipe(data, id="rice", **change):
                               {"source": "video", "kind": "missing from main", "ingredient": "lime", "id": None, "main_amount": None, "other_amount": None}],
               **change}
     sources.write_json(folder / "recipe.json", recipe)
-    sources.write_json(folder / "source.json", {"id": id, "video": "v.mp4", "cover": None, "secret": 1, "duration": 3,
+    sources.write_json(folder / "source.json", {"id": id, "video": "v.mp4", "video_fingerprint": "f" * 64, "cover": None, "secret": 1, "duration": 3,
                         "sources": [{"kind": "caption"}, {"kind": "video"}]})
     return folder
 

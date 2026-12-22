@@ -139,7 +139,11 @@ const memory = {
   drop(name) { try { localStorage.removeItem(name); } catch {} },
 };
 
+let stale = false;  // the screen under the ingredients sheet needs drawing again
+sheet.addEventListener("close", () => { if (stale) { stale = false; redraw(); } });
+
 function show(...children) {
+  stale = false;
   if (sheet.open) sheet.close();
   document.body.className = "";
   app.replaceChildren(...children.flat(Infinity).filter(Boolean));
@@ -249,7 +253,9 @@ function watch(id) {
     watched.delete(id);
     try { recipes[id] = await get(`api/recipes/${encodeURIComponent(id)}`); } catch {}
     const [, , shown, part] = location.hash.split("/").map(decodeURIComponent);
-    if (recipes[id].matching !== "running" && shown === id && (!part || Number(part)) && !location.hash.endsWith("/adjust") && !sheet.open) redraw();
+    if (recipes[id].matching !== "running" && shown === id && (!part || Number(part)) && !location.hash.endsWith("/adjust")) {
+      if (sheet.open) stale = true; else redraw();
+    }
     watch(id);
   }, 3000);
 }
