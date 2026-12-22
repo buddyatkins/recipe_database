@@ -725,10 +725,13 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Surfaced by: Architecture, storage and login; Codex, sequencing
   - Files: .gitignore, pyproject.toml
   - Verify: `git check-ignore data/x` succeeds, and at least 8 of 10 posts arrive
-- [ ] **T2 (P1, human: ~2 days / CC: ~10min)** - recipe rules - Build amount checks, main-recipe choice, comparison and edits, with tests
+- [x] **T2 (P1, human: ~2 days / CC: ~10min)** - recipe rules - Build amount checks, main-recipe choice, comparison and edits, with tests
   - Surfaced by: Architecture, owner's edits; Codex, amounts and video fingerprint
   - Files: recipe.py, tests/test_recipe.py
   - Verify: `uv run pytest tests/test_recipe.py`
+  - Result (2026-12-22): built. All 55 ingredient lines from four real captions were accepted, and none passed with its number changed.
+  - Choices made while building: an amount is stored as text with its unit, so ranges and double units survive. An unsupported amount in a step's text is replaced with "[not stated]". Times and temperatures only have to appear somewhere in the source.
+  - For T5: the AI must name each ingredient the way its source does. "2 tbsp peanut butter" doesn't support "butter", and unknown words between the amount and the name are rejected.
 - [ ] **T3 (P1, human: ~1 day / CC: ~8min)** - sources - Fetch posts, pages, transcripts and frames, with a paste fallback
   - Surfaced by: Tests, sources gap
   - Files: sources.py, tests/test_sources.py
@@ -737,6 +740,7 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Surfaced by: Codex, clip benchmark
   - Files: data/answer-key/
   - Verify: covers one caption, one web page and one video-only post
+  - Recipes (chosen 2026-12-22): caption, slow cooker Mongolian beef (De7PvXKh33l); web page, garlic pasta (DgBdGgTMHN5); video only, spiced red rice chicken (DeSMpIIpixD). Shrimp scampi (DZKtIrTxaPG) was dropped because its caption has no steps. It is an optional fourth, for a recipe built from two sources.
 - [ ] **T5 (P1, human: ~2 days / CC: ~10min)** - AI - Extract recipes, match clips and add the `score` command
   - Surfaced by: Tests, AI gaps
   - Files: model.py, app.py, tests/test_app.py
