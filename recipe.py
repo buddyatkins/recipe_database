@@ -541,8 +541,12 @@ def choose_main(checked, chosen=None):
 
 def build_recipe(sources, chosen=None):
     """Check every usable source, choose the main recipe and put it together."""
-    checked = {s["kind"]: check_source(s) for s in sources
-               if s["kind"] != "web_page" or s.get("confirmed") is True}
+    return assemble({s["kind"]: check_source(s) for s in sources
+                     if s["kind"] != "web_page" or s.get("confirmed") is True}, chosen)
+
+
+def assemble(checked, chosen=None):
+    """Choose the main recipe from checked sources and put it together."""
     main = choose_main(checked, chosen)
     recipe = {"main": main, "checked": checked, "servings": None, "ingredients": [], "steps": [], "flags": []}
     if main["ingredients_from"]:
@@ -692,6 +696,28 @@ def step_amounts(recipe):
     return shown
 
 
+def find_times(text):
+    """Stated times that can be timed: [{"start", "end", "seconds"}].
+
+    `start` and `end` are places in the text. A range uses its shorter time,
+    because that is when to check the food.
+    """
+    norm, where = _normalize(text)
+    found = []
+    for amount in _find_amounts(norm):
+        if amount.dimension != "time":
+            continue
+        seconds = amount.low * amount.factor
+        last = found[-1] if found else None
+        if (last and last["unit"] == "hour" and amount.unit == "minute"
+                and re.fullmatch(r",? (?:and )?", norm[last["stop"]:amount.start])):
+            last.update(stop=amount.end, seconds=last["seconds"] + seconds, unit="minute")
+        else:
+            found.append({"begin": amount.start, "stop": amount.end, "seconds": seconds, "unit": amount.unit})
+    return [{"start": where[f["begin"]], "end": where[f["stop"] - 1] + 1, "seconds": round(f["seconds"])}
+            for f in found if f["seconds"] >= 10]  # "a second pan" isn't a time
+
+
 # --- Clips and the owner's edits ------------------------------------------
 
 def valid_clip(start, end, duration, confidence="high"):
@@ -707,6 +733,21 @@ def valid_clip(start, end, duration, confidence="high"):
     return {"start": start, "end": end} if start < end else None
 
 
+def _place_edit(recipe, edit):
+    """The step a clip edit belongs to and its clip, or None and the reason it no longer fits."""
+    texts = [_flat(_normalize(s["text"])[0]).strip() for s in recipe["steps"]]
+    wanted = _flat(_normalize(edit["step_text"])[0]).strip()
+    same = [i for i, t in enumerate(texts) if t == wanted]
+    clip = valid_clip(edit["start"], edit["end"], recipe.get("duration"))
+    if edit["video"] != recipe.get("video"):
+        return None, "the video was replaced"
+    if not same or (len(same) > 1 and edit.get("step") not in same):
+        return None, "the step changed"
+    if clip is None:
+        return None, "the times don't fit the video"
+    return (edit["step"] if edit.get("step") in same else same[0]), clip
+
+
 def apply_edits(recipe, edits):
     """Return the recipe with the owner's edits on top.
 
@@ -718,20 +759,25 @@ def apply_edits(recipe, edits):
     result = copy.deepcopy(recipe)
     result["note"] = edits.get("note") or ""
     result["set_aside"] = []
-    texts = [_flat(_normalize(s["text"])[0]).strip() for s in result["steps"]]
     for edit in edits.get("clips", []):
-        wanted = _flat(_normalize(edit["step_text"])[0]).strip()
-        same = [i for i, t in enumerate(texts) if t == wanted]
-        clip = valid_clip(edit["start"], edit["end"], result.get("duration"))
-        if edit["video"] != result.get("video"):
-            reason = "the video was replaced"
-        elif not same or (len(same) > 1 and edit.get("step") not in same):
-            reason = "the step changed"
-        elif clip is None:
-            reason = "the times don't fit the video"
+        step, found = _place_edit(recipe, edit)
+        if step is None:
+            result["set_aside"].append({**edit, "reason": found})
         else:
-            step = edit["step"] if edit.get("step") in same else same[0]
-            result["steps"][step]["clip"] = {**clip, "edited": True}
-            continue
-        result["set_aside"].append({**edit, "reason": reason})
+            result["steps"][step]["clip"] = {**found, "edited": True}
     return result
+
+
+def edit_clip(recipe, edits, step, start, end):
+    """Return `edits` with this step's clip changed, or None if the times don't fit.
+
+    Going back to the matched times removes the edit. Edits for other steps, and
+    those set aside, are kept.
+    """
+    clip = valid_clip(start, end, recipe.get("duration"))
+    if clip is None:
+        return None
+    kept = [e for e in edits.get("clips", []) if _place_edit(recipe, e)[0] != step]
+    if clip != recipe["steps"][step].get("clip"):
+        kept.append({"step": step, "step_text": recipe["steps"][step]["text"], "video": recipe["video"], **clip})
+    return {**edits, "clips": kept}

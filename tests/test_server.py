@@ -1,4 +1,5 @@
 import json
+import time
 
 import httpx
 import pytest
@@ -77,3 +78,65 @@ def test_bad_notes_are_refused(site, data):
     assert note(site, "nonsense") == note(site, "[]") == note(site, '{"note": 1}') == 400
     assert httpx.post(site.replace("test-key", "wrong") + "api/recipes/rice/note", content=good).status_code == 404
     assert not (data / "rice" / "edits.json").exists()
+
+
+# --- Clips and versions ---------------------------------------------------
+
+def save(site, what, body):
+    return httpx.post(site + f"api/recipes/rice/{what}", json=body, headers={"Origin": site.removesuffix("/test-key/")})
+
+
+def test_clip_times_are_saved_and_reset(site, data):
+    text = httpx.get(site + "api/recipes/rice").json()["steps"][2]["text"]
+    good = {"step": 2, "text": text, "video": "f" * 16, "start": 0.5, "end": 1.5}
+    step = save(site, "clip", good).json()["steps"][2]
+    assert step["clip"] == {"start": 0.5, "end": 1.5, "edited": True} and step["matched_clip"] == {"start": 2, "end": 3}
+    assert "edited" not in save(site, "clip", {**good, "start": 2, "end": 3}).json()["steps"][2]["clip"]
+    assert save(site, "clip", {**good, "text": "Old text"}).status_code == 409
+    assert save(site, "clip", {**good, "video": "other"}).status_code == 409
+    for bad in ({"step": 9}, {"step": -1}, {"step": True}, {"start": "0"}, {"start": 2, "end": 1}, {"end": 99}):
+        assert save(site, "clip", {**good, **bad}).status_code == 400
+    assert save(site, "clip", {"step": 2}).status_code == 400
+
+
+def wait_for_match(site):
+    for _ in range(100):
+        recipe = httpx.get(site + "api/recipes/rice").json()
+        if recipe["matching"] != "running":
+            return recipe
+        time.sleep(0.02)
+    raise AssertionError("still matching")
+
+
+def test_switching_versions(site, data, ai):
+    before = httpx.get(site + "api/recipes/rice").json()
+    ai.hold.clear()
+    now = save(site, "version", {"source": "video"}).json()
+    assert (now["matching"], now["steps_from"], now["steps"][0]["clip"]) == ("running", "Video", None)
+    assert save(site, "version", {"source": "video"}).status_code == 200  # a second tap starts nothing new
+    ai.hold.set()
+    now = wait_for_match(site)
+    assert now["steps"][0]["clip"] == {"start": 0, "end": 1} and now["other_choice"] and ai.calls == 1
+    assert [v["in_use"] for v in now["versions"]] == [False, True]
+    back = save(site, "version", {"source": None}).json()
+    assert ai.calls == 1 and back == before  # kept from last time
+    assert save(site, "version", {"source": "web_page"}).status_code == 400
+    assert save(site, "version", {"source": 5}).status_code == 400
+
+
+def test_failed_match_can_be_retried(site, ai):
+    ai.broken = True
+    save(site, "version", {"source": "video"})
+    assert wait_for_match(site)["matching"] == "failed"
+    ai.broken = False
+    save(site, "version", {"source": "video"})
+    assert wait_for_match(site)["matching"] is None
+
+
+def test_a_note_written_during_matching_is_kept(site, ai):
+    ai.hold.clear()
+    save(site, "version", {"source": "video"})
+    save(site, "note", {"note": "keep"})
+    ai.hold.set()
+    now = wait_for_match(site)
+    assert (now["note"], now["chosen"]) == ("keep", "video")

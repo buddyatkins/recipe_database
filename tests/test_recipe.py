@@ -366,3 +366,27 @@ def test_note_is_carried_over_and_missing_edits_are_fine():
     recipe = {"steps": []}
     assert r.apply_edits(recipe, {"note": "less salt"})["note"] == "less salt"
     assert r.apply_edits(recipe, {})["set_aside"] == []
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Bake for 45 to 60 minutes, checking from 40 minutes.", [("45 to 60 minutes", 2700), ("40 minutes", 2400)]),
+    ("Rest 1 hour and 15 minutes.", [("1 hour and 15 minutes", 4500)]),
+    ("Rest 1 hr 15 min, then 5 minutes", [("1 hr 15 min", 4500), ("5 minutes", 300)]),
+    ("Rest 1½ hours", [("1½ hours", 5400)]), ("Simmer half an hour", [("half an hour", 1800)]),
+    ("🔥 Fry 30 seconds", [("30 seconds", 30)]),
+    ("Bake 1 hour or 90 minutes", [("1 hour", 3600), ("90 minutes", 5400)]),
+    ("Heat a second pan to 350°F with 2 cups of oil for a few minutes", [])])
+def test_times_for_timers(text, expected):
+    assert [(text[t["start"]:t["end"]], t["seconds"]) for t in r.find_times(text)] == expected
+
+
+def test_clip_edits_replace_reset_and_keep_the_rest():
+    recipe = {"video": "v1", "duration": 30, "steps": [
+        {"text": t, "clip": {"start": 0, "end": 1}} for t in ("Fry.", "Fry.", "Serve.")]}
+    old = {"step": 0, "step_text": "Gone.", "video": "v1", "start": 1, "end": 2}
+    edits = r.edit_clip(recipe, {"note": "n", "clips": [old]}, 1, 5, 9)
+    edits = r.edit_clip(recipe, edits, 1, 6, 9)
+    assert edits["note"] == "n" and edits["clips"][0] == old and len(edits["clips"]) == 2
+    assert [s["clip"]["start"] for s in r.apply_edits(recipe, edits)["steps"]] == [0, 6, 0]
+    assert r.edit_clip(recipe, edits, 1, 0, 1)["clips"] == [old]
+    assert r.edit_clip(recipe, edits, 1, 9, 6) is None

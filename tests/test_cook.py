@@ -1,5 +1,8 @@
 """The cook view in a real browser, at phone size. Uses the installed Chrome."""
 
+import json
+import time
+
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
@@ -33,6 +36,15 @@ def open_step(page, n):
     for i in range(1, n):
         page.get_by_role("link", name="Next").click()
     expect(page.get_by_text(f"Step {n} of 3")).to_be_visible()
+
+
+def until(page, script, wanted=True):
+    """Wait for a value on the page. The page's own policy blocks Playwright's wait_for_function."""
+    for _ in range(80):
+        if (value := page.evaluate(script)) == wanted:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{script} is {value}, not {wanted}")
 
 
 def test_cook_through(page):
@@ -176,6 +188,8 @@ def test_empty_and_stuck_recipes(page, data):
 
 @pytest.mark.parametrize("width", [320, 390])
 def test_nothing_is_cut_off_sideways(page, width):
+    page.route("**/fonts/*", lambda route: route.abort())  # the phone's own font is wider
+    page.reload()
     page.set_viewport_size({"width": width, "height": 640})
     page.get_by_role("link", name="Honey rice").click()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -184,3 +198,154 @@ def test_nothing_is_cut_off_sideways(page, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     for name in ("Back", "Next"):
         assert page.get_by_role("link", name=name).bounding_box()["height"] >= 48
+
+
+# --- Timers ---------------------------------------------------------------
+
+@pytest.fixture
+def timed(page, data):
+    """A recipe with times in its second step, and a clock the test controls."""
+    recipe = json.loads((data / "rice" / "recipe.json").read_text())
+    recipe["steps"][1]["text"] = "🔥 Simmer for 10 to 12 minutes, then rest 5 minutes."
+    (data / "rice" / "recipe.json").write_text(json.dumps(recipe))
+    page.clock.install()
+    page.reload()
+    open_step(page, 2)
+    return page
+
+
+def test_timer_survives_steps_and_reload(timed):
+    page = timed
+    page.get_by_role("button", name="10 to 12 minutes").click()
+    page.get_by_role("button", name="10 to 12 minutes").click()
+    timer = page.locator(".timer")
+    expect(timer).to_have_count(1)
+    expect(timer).to_contain_text("Step 2, 10 to 12 minutes")
+    expect(page.get_by_text("It may not ring")).to_be_visible()
+    page.locator(".timer-notice button").click()
+    expect(page.get_by_text("It may not ring")).to_have_count(0)
+    page.clock.run_for(61_000)
+    page.get_by_role("link", name="Next").click()
+    expect(timer).to_contain_text("8:5")
+    page.reload()
+    expect(timer).to_contain_text("8:5")
+    page.clock.fast_forward(12 * 60_000)
+    expect(timer).to_contain_text("Time's up, 3 min ago")
+    timer.get_by_role("link").click()
+    expect(page.get_by_text("Step 2 of 3")).to_be_visible()
+    timer.get_by_role("button", name="OK").click()
+    page.reload()
+    expect(page.get_by_text("Step 2 of 3")).to_be_visible()
+    expect(timer).to_have_count(0)
+
+
+def test_timer_rings_and_stops(timed):
+    page = timed
+    page.evaluate("""() => { window.tones = 0; const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function (...a) { window.tones++; return start.apply(this, a); }; }""")
+    page.get_by_role("button", name="5 minutes", exact=True).click()
+    until(page, "sound && sound.state === 'running'")
+    page.clock.run_for(290_000)
+    assert page.evaluate("tones") == 0
+    page.get_by_role("button", name="All ingredients").click()
+    page.clock.run_for(15_000)
+    assert page.evaluate("tones") > 0
+    expect(page.get_by_role("dialog")).to_be_hidden()
+    page.clock.run_for(70_000)
+    quiet = page.evaluate("tones")
+    page.clock.run_for(10_000)
+    assert page.evaluate("tones") == quiet  # it doesn't ring forever
+
+
+def test_stopping_a_timer_takes_two_taps(timed):
+    page = timed
+    page.get_by_role("button", name="5 minutes", exact=True).click()
+    page.get_by_role("button", name="10 to 12 minutes").click()
+    expect(page.locator(".timer")).to_have_count(2)
+    page.locator(".timer").first.get_by_role("button").click()
+    page.get_by_role("button", name="Stop it?").click()
+    expect(page.locator(".timer")).to_have_count(1)
+    expect(page.locator(".timer")).to_contain_text("10 to 12 minutes")
+
+
+# --- Adjusting a clip -----------------------------------------------------
+
+TIMES = "[...document.querySelectorAll('.top span')].map(x => x.textContent).filter(t => /s$/.test(t)).slice(-2)"
+
+
+def test_adjust_save_cancel_and_reset(page):
+    open_step(page, 1)
+    page.get_by_role("link", name="Adjust clip").click()
+    until(page, TIMES, ["1.0s", "2.0s"])
+    page.get_by_role("button", name="Start earlier by 0.5 seconds").click()
+    page.get_by_role("link", name="Cancel").click()
+    page.get_by_role("link", name="Adjust clip").click()
+    until(page, TIMES, ["1.0s", "2.0s"])
+    page.get_by_role("button", name="End later by 1 seconds").click()
+    page.get_by_role("button", name="End later by 1 seconds").click()  # stops at the end of the video
+    page.get_by_role("button", name="Start later by 0.5 seconds").click()
+    until(page, TIMES, ["1.5s", "3.0s"])
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
+    page.reload()
+    page.get_by_role("link", name="Adjust clip").click()
+    until(page, TIMES, ["1.5s", "3.0s"])
+    page.get_by_role("button", name="Reset").click()
+    until(page, TIMES, ["1.0s", "2.0s"])
+
+
+def test_adjust_with_the_current_moment(page):
+    open_step(page, 1)
+    page.get_by_role("link", name="Adjust clip").click()
+    page.get_by_label("Look through the video").fill("0.4")
+    until(page, "!player.seeking && Math.abs(player.currentTime - 0.4) < 0.05")
+    page.get_by_role("button", name="Start at the current moment").click()
+    until(page, TIMES, ["0.4s", "2.0s"])
+    until(page, "!player.paused && player.currentTime > 0.5")
+
+
+def test_adjust_keeps_changes_when_saving_fails(page):
+    open_step(page, 1)
+    page.get_by_role("link", name="Adjust clip").click()
+    page.get_by_role("button", name="Start later by 0.5 seconds").click()
+    page.context.set_offline(True)
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Not saved.")).to_be_visible()
+    until(page, TIMES, ["1.5s", "2.0s"])
+    page.context.set_offline(False)
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Step 1 of 3")).to_be_visible()
+
+
+# --- Switching versions ---------------------------------------------------
+
+def test_use_this_version_and_go_back(page, ai):
+    ai.hold.clear()
+    page.get_by_role("link", name="Honey rice").click()
+    page.get_by_role("link", name="Video", exact=True).click()
+    page.get_by_role("button", name="Use this version").click()
+    page.get_by_role("button", name="Cancel").click()
+    page.get_by_role("button", name="Use this version").click()
+    page.get_by_role("button", name="Yes, switch").click()
+    expect(page.get_by_text("Matching clips...")).to_be_visible()
+    page.get_by_role("link", name="Start cooking").click()
+    expect(page.get_by_text("Cook it all.")).to_be_visible()
+    expect(page.get_by_text("Matching clips...")).to_be_visible()
+    ai.hold.set()
+    expect(page.locator("video")).to_be_visible(timeout=8000)
+    page.get_by_role("link", name="Back").click()
+    page.get_by_role("button", name="Go back to the automatic choice").click()
+    expect(page.get_by_text("Drizzle with honey.")).to_be_visible()
+    expect(page.get_by_text("3 steps · 2 clips")).to_be_visible()
+
+
+def test_failed_matching_offers_retry(page, ai):
+    ai.broken = True
+    page.get_by_role("link", name="Honey rice").click()
+    page.get_by_role("link", name="Video", exact=True).click()
+    page.get_by_role("button", name="Use this version").click()
+    page.get_by_role("button", name="Yes, switch").click()
+    expect(page.get_by_text("Couldn't match clips.")).to_be_visible(timeout=8000)
+    ai.broken = False
+    page.get_by_role("button", name="Retry").click()
+    expect(page.get_by_text("1 step · 1 clip")).to_be_visible(timeout=8000)

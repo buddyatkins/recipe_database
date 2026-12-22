@@ -763,18 +763,20 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Surfaced by: Code quality, untrusted text; Failure modes, playback; design D4 to D7, D11, D12, D14, D17 to D20, D22
   - Files: app.py, recipe.py, cook.html, fonts/, tests/test_cook.py, tests/test_recipe.py
   - Verify: `uv run pytest`, then play a clip on the phone
-  - Result (2026-12-22): built, with 14 browser tests at phone size and 21 server tests. Tested only in Chrome on the computer. **Still to do: try it on the phone.**
+  - Result (2026-12-22): built, with 14 browser tests at phone size and 21 server tests. Tested in Chrome on the computer. The owner tried it on their phone: clips play by themselves, need a tap in low power mode, and the text is comfortable to read.
   - Also done here: resuming at the step, and a line saying the screen may turn off. A recipe that is already open keeps its text if the computer disconnects, but can't be reloaded.
   - Timers are in T7. "Adjust clip" and "Use this version" are in T8.
 
-- [ ] **T7 (P1, human: ~1.5 days / CC: ~5min)** - cook view - Add timers. Deferred until there is a certificate: saving recipes on the phone and keeping the screen on
+- [x] **T7 (P1, human: ~1.5 days / CC: ~5min)** - cook view - Add timers. Deferred until there is a certificate: saving recipes on the phone and keeping the screen on
   - Surfaced by: design D9, D10, D13, D15, D23
   - Files: cook.html, sw.js, app.py, tests/test_cook.py
-  - Verify: `uv run pytest tests/test_cook.py`, then disconnect the computer mid-recipe and reload on the phone
-- [ ] **T8 (P2, human: ~1.5 days / CC: ~5min)** - cook view - Build the Adjust clip screen and "Use this version"
+  - Verify: `uv run pytest tests/test_cook.py`, then let a timer ring on the phone
+  - Result (2026-12-22): timers built. A range such as "45 to 60 minutes" starts at the shorter time. Stopping one takes two taps. It rings for up to a minute, and not at all if it ended more than 10 minutes ago. **Not tried on the phone yet, including the sound.** No sw.js: that needs the certificate.
+- [x] **T8 (P2, human: ~1.5 days / CC: ~5min)** - cook view - Build the Adjust clip screen and "Use this version"
   - Surfaced by: design D8, D16
   - Files: cook.html, app.py, tests/test_cook.py
   - Verify: `uv run pytest tests/test_cook.py`
+  - Result (2026-12-22): both built. Switching uses the text already extracted, so only clips and differences are matched again, and those are kept for switching back. Clip changes made for one version are set aside while another is in use. A real switch of the beef recipe to its video version, on a copy, took 6 seconds. **Not tried on the phone yet.**
 
 ## Reality checks
 REALITY: premise-table finding 6 claims: 5 supported by docs, this machine or the 10-post test, unverified=1 (the export keeps folder names) docs/designs/instagram-saves-to-cookbook.md:61
