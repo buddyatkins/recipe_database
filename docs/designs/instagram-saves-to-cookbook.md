@@ -732,11 +732,14 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Result (2026-12-22): built. All 55 ingredient lines from four real captions were accepted, and none passed with its number changed.
   - Choices made while building: an amount is stored as text with its unit, so ranges and double units survive. An unsupported amount in a step's text is replaced with "[not stated]". Times and temperatures only have to appear somewhere in the source.
   - For T5: the AI must name each ingredient the way its source does. "2 tbsp peanut butter" doesn't support "butter", and unknown words between the amount and the name are rejected.
-- [ ] **T3 (P1, human: ~1 day / CC: ~8min)** - sources - Fetch posts, pages, transcripts and frames, with a paste fallback
+- [x] **T3 (P1, human: ~1 day / CC: ~8min)** - sources - Fetch posts, pages, transcripts and frames, with a paste fallback
   - Surfaced by: Tests, sources gap
   - Files: sources.py, tests/test_sources.py
   - Verify: `uv run pytest tests/test_sources.py`
-- [ ] **T4 (P1, human: ~2h, by hand)** - answer key - Write correct ingredients, steps and clip times for three posts before any AI run
+  - Result (2026-12-22): built and run on the three chosen posts. Speech model: faster-whisper large-v3-turbo, 1.5 GB, run on this computer without any login. A 90 second video took 29 seconds, including its frames. A fresh download through this code gave a phone-ready H.264 file.
+  - Findings: the Mongolian beef video is music only, so its clips must be matched from frames and on-screen text alone. Text invented from music is dropped by language certainty. The garlic pasta page appears to be Garlic Confit Pasta (drveganblog.com/garlic-confit-pasta/), confirmed by the owner ("I think it is") on 2026-12-22.
+  - For T5: `add` and the paste fallback need commands. Transcripts contain mishearings, such as "high-end pepper" (probably cayenne).
+- [ ] **T4 (P1, by a mixed group of agents, owner's choice 2026-12-22)** - answer key - Write correct ingredients, steps and clip times for three posts before any AI run
   - Surfaced by: Codex, clip benchmark
   - Files: data/answer-key/
   - Verify: covers one caption, one web page and one video-only post
@@ -744,6 +747,7 @@ Synthesized from this review's findings. Claude's times cover writing and checki
 - [ ] **T5 (P1, human: ~2 days / CC: ~10min)** - AI - Extract recipes, match clips and add the `score` command
   - Surfaced by: Tests, AI gaps
   - Files: model.py, app.py, tests/test_app.py
+  - Owner's choice (2026-12-22): use the owner's Claude subscription for now instead of an API key, so calls go through Claude Code rather than the `anthropic` SDK. This replaces the API key requirement in `model.py` until changed.
   - Verify: `uv run python app.py score`
 - [ ] **T6 (P1, human: ~2 days / CC: ~10min)** - cook view - Build the server, recipe list, overview, steps, ingredients sheet and finish screen, reachable through Tailscale
   - Surfaced by: Code quality, untrusted text; Failure modes, playback; design D4 to D7, D11, D12, D14, D17 to D20, D22
