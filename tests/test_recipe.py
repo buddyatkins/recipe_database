@@ -63,6 +63,10 @@ def supported(name, amount, text, passage=None, others=()):
     ("coconut milk", "¾ cup + 2 tbsp", "210 g (¾ cup + 2 tbsp) unsweetened coconut milk"),
     ("garlic cloves", "4-5", "4-5 freshly minced garlic cloves, and 1 tbsp honey"),
     ("oil from the cooked garlic", "1 tbsp", "1 tbsp oil from the cooked garlic"),
+    ("bone in, skin on chicken thighs", "2 lb", "2 lb bone-in, skin-on chicken thighs"),
+    ("boneless, skinless chicken thighs", "340 g", "340 g boneless, skinless chicken thighs"),
+    ("onion", "a giant", "one pepper and a giant onion, and it does not"),
+    ("tomato paste", "a lot of", "smoked paprika, a lot of tomato paste"),
     ("ears of corn", "7-8", "Pack it nice and tight with 7-8 ears of corn"),
     ("cream", "1 cup", "Pour one cup of cream around the corn"),
 ])
@@ -95,6 +99,7 @@ def test_supported_amounts(name, amount, text):
     ("butter", "to taste", "butter"),
     ("oil", "1 tbsp", "salt\n1 tbsp\noil"),
     ("oil", "1 tbsp", "1 tbsp butter\noil"),
+    ("tomato paste", "1", "a lot of tomato paste"),
     ("garlic", "", "2 garlic cloves"),
 ])
 def test_unsupported_amounts(name, amount, text):

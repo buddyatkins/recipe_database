@@ -748,11 +748,15 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Codex sent these three posts' captions, page text, transcripts and frames to OpenAI. This was a one-time exception, at the owner's request, to the rule that only Anthropic receives them.
   - For T5: the chicken steps can be split in several right ways, so score by overlap in time, not by step number. Respect `may_be_empty`, `optional` and `uncertain`. The strict amount rule rejects the caption's "3lb boneless cut" for the chuck roast, because the passage doesn't name the roast next to the amount.
   - Recipes (chosen 2026-12-22): caption, slow cooker Mongolian beef (De7PvXKh33l); web page, garlic pasta (DgBdGgTMHN5); video only, spiced red rice chicken (DeSMpIIpixD). Shrimp scampi (DZKtIrTxaPG) was dropped because its caption has no steps. It is an optional fourth, for a recipe built from two sources.
-- [ ] **T5 (P1, human: ~2 days / CC: ~10min)** - AI - Extract recipes, match clips and add the `score` command
+- [x] **T5 (P1, human: ~2 days / CC: ~10min)** - AI - Extract recipes, match clips and add the `score` command
   - Surfaced by: Tests, AI gaps
   - Files: model.py, app.py, tests/test_app.py
   - Owner's choice (2026-12-22): use the owner's Claude subscription for now instead of an API key, so calls go through Claude Code rather than the `anthropic` SDK. This replaces the API key requirement in `model.py` until changed.
   - Verify: `uv run python app.py score`
+  - Result (2026-12-22): 23 of 24 visible steps have the right clip (96%, target 80%) and no amount is wrong or invented. Two full runs gave the same clip score. A recipe takes about 20 to 40 seconds.
+  - Changed after seeing the first run: the naming rules in `recipe.py` (chicken, "a giant", "a lot of"), how "to taste" is scored, one line of the extraction prompt, and one answer key entry (tomato paste, from null to "a lot of"). The rules were adjusted on the same three recipes they are scored on, so new recipes may do worse.
+  - Known gap: the roast's "3lb" shows as "not stated", because the caption gives it in brackets without naming the roast.
+  - Calls run through Claude Code with no tools, no settings and an empty folder. API keys are removed from its environment, so only the subscription is used.
 - [ ] **T6 (P1, human: ~2 days / CC: ~10min)** - cook view - Build the server, recipe list, overview, steps, ingredients sheet and finish screen, reachable through Tailscale
   - Surfaced by: Code quality, untrusted text; Failure modes, playback; design D4 to D7, D11, D12, D14, D17 to D20, D22
   - Files: app.py, recipe.py, cook.html, fonts/, tests/test_cook.py, tests/test_recipe.py

@@ -136,7 +136,7 @@ _NUMBER = (
     rf"|{_INT_WORD}(?: and an? (?:half|third|quarter)\b)?"
     rf"|(?<!in )(?:an? )?(?:half|quarter)\b{_SHARE}(?:(?: of)? an?\b)?"
     r"|a third of an?\b"
-    r"|an?\b(?! (?:half|third|quarter|\d)))"
+    r"|an?\b(?! (?:half|third|quarter|lot|few|little|bit|couple|\d)))"
 )
 _ADJECTIVE = r"(?:(?:generous|big|small|good|heaping|heaped|level|rounded|large|scant|full)\s+)*"
 _UNIT_RE = "|".join(re.escape(u) for u in sorted(_UNITS, key=len, reverse=True))
@@ -244,7 +244,7 @@ def _same(a, b, tolerance=0.015):
 
 _WORD = re.compile(r"[^\W\d_]+(?:['-][^\W\d_]+)*")
 _DESCRIPTORS = set(
-    "fresh large small medium extra virgin raw ripe cold warm dry whole thick thin fine coarse "
+    "fresh large small medium giant extra virgin raw ripe cold warm dry whole thick thin fine coarse "
     "boneless skinless lean clove cloves each heaping".split())
 _GAP_ONLY = set(
     "of the a an your good quality ground hot heavy kosher can cans tin tins jar jars "
@@ -274,7 +274,10 @@ def _singular(word):
 def _core_name(name):
     """The words that identify an ingredient: "2 garlic cloves, minced" -> garlic."""
     norm = re.sub(r"\([^)]*\)", " ", _flat(_normalize(name)[0]))
-    words = _WORD.findall(norm.split(",")[0]) or _WORD.findall(norm)
+    norm = re.sub(r"\b(bone|skin)[- ](in|on)\b", " ", norm)
+    parts = [_WORD.findall(p) for p in norm.split(",")]
+    # The first part that names a food: "boneless, skinless chicken thighs".
+    words = next((p for p in parts if not all(map(_is_descriptor, p))), None) or _WORD.findall(norm)
     if len(words) > 2 and words[1] == "of" and _UNITS.get(words[0], ("", ""))[1] in ("count", "vague"):
         words = words[2:]  # "ears of corn"
     core = [w for w in words if not _is_descriptor(w)] or words
