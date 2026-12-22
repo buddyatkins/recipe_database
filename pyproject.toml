@@ -1,0 +1,11 @@
+[project]
+name = "recipe-database"
+version = "0.1.0"
+description = "Turns saved Instagram posts into recipes to cook from on a phone"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "yt-dlp>=2026.12.12",
+]
+
+[tool.uv]
+package = false
