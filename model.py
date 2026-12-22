@@ -133,6 +133,7 @@ def read_screen(folder, source, ask=ask):
 
 
 _RECIPE = _object(
+    title=MAYBE_TEXT,
     servings=MAYBE_TEXT,
     ingredients=_list(_object(id=TEXT, name=TEXT, amount=MAYBE_TEXT, passage=MAYBE_TEXT, frame=MAYBE_WHOLE)),
     steps=_list(_object(text=TEXT, uses=_list(
@@ -159,6 +160,7 @@ unless one is very long.
 - `uses`: the ingredients that go in during this step, by `id`. Give `amount`, `passage` and `frame` only when \
 the source says how much goes in at this step, otherwise null.
 
+`title`: the name of the dish, short and plain, without slogans or emoji. null if the source doesn't say what it is.
 `servings`: only if stated, otherwise null.
 If the source has no recipe, return empty lists."""
 

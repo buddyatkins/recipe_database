@@ -81,6 +81,8 @@ Python scripts that prepare recipes, plus one small Python web app that serves t
 - **Owner's edits (`edits.json`):** cooking notes, clip timings, each with the step text and the video file's fingerprint it was made for, and the chosen main source. If a rerun changes a step's text or the video is replaced, its edit is set aside and flagged, never applied or deleted.
 
 ### Cook view
+**Changed 2026-12-22, owner's choice: home Wi-Fi only, no Tailscale, "keep it to basics for now".** The phone opens an unencrypted address on the computer, `http://<computer>.local:8000/<long random code>/`. Without that code the server answers "not found", and it refuses devices outside the home network. Browsers need HTTPS to keep the screen on and to reload a page offline, so those parts of D9, D10 and D23 wait. If they are wanted later, add a certificate made on this computer. Where the text below mentions Tailscale, HTTPS or saving to the phone, this note wins.
+
 The approved wireframe sets the layout of the three main screens. Where it differs from the text below, the text wins: clip shape, the place of "Adjust clip", step amounts and the "no clip" wording changed in the design review.
 
 ```
@@ -757,12 +759,15 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Changed after seeing the first run: the naming rules in `recipe.py` (chicken, "a giant", "a lot of"), how "to taste" is scored, one line of the extraction prompt, and one answer key entry (tomato paste, from null to "a lot of"). The rules were adjusted on the same three recipes they are scored on, so new recipes may do worse.
   - Known gap: the roast's "3lb" shows as "not stated", because the caption gives it in brackets without naming the roast.
   - Calls run through Claude Code with no tools, no settings and an empty folder. API keys are removed from its environment, so only the subscription is used.
-- [ ] **T6 (P1, human: ~2 days / CC: ~10min)** - cook view - Build the server, recipe list, overview, steps, ingredients sheet and finish screen, reachable through Tailscale
+- [x] **T6 (P1, human: ~2 days / CC: ~10min)** - cook view - Build the server, recipe list, overview, steps, ingredients sheet and finish screen, reachable over home Wi-Fi
   - Surfaced by: Code quality, untrusted text; Failure modes, playback; design D4 to D7, D11, D12, D14, D17 to D20, D22
   - Files: app.py, recipe.py, cook.html, fonts/, tests/test_cook.py, tests/test_recipe.py
-  - Verify: `uv run pytest`, then play a clip on the phone with the screen staying on
+  - Verify: `uv run pytest`, then play a clip on the phone
+  - Result (2026-12-22): built, with 14 browser tests at phone size and 21 server tests. Tested only in Chrome on the computer. **Still to do: try it on the phone.**
+  - Also done here: resuming at the step, and a line saying the screen may turn off. A recipe that is already open keeps its text if the computer disconnects, but can't be reloaded.
+  - Timers are in T7. "Adjust clip" and "Use this version" are in T8.
 
-- [ ] **T7 (P1, human: ~1.5 days / CC: ~5min)** - cook view - Save recipes on the phone, resume at the step, and add timers and the screen notice
+- [ ] **T7 (P1, human: ~1.5 days / CC: ~5min)** - cook view - Add timers. Deferred until there is a certificate: saving recipes on the phone and keeping the screen on
   - Surfaced by: design D9, D10, D13, D15, D23
   - Files: cook.html, sw.js, app.py, tests/test_cook.py
   - Verify: `uv run pytest tests/test_cook.py`, then disconnect the computer mid-recipe and reload on the phone

@@ -557,6 +557,8 @@ def build_recipe(sources, chosen=None):
         if main["steps_from"] != main["ingredients_from"]:
             _relink(recipe, method["ingredients"])
     recipe["flags"] += _conflicts(recipe)
+    recipe["title"] = next((checked[k]["title"] for k in ("web_page", "caption", "video")
+                            if k in checked and checked[k].get("title")), None)
     return recipe
 
 
