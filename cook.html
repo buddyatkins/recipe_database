@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Cookbook</title>
+<style nonce="NONCE">
+@font-face { font-family: Atkinson; src: url(fonts/regular.woff2) format("woff2"); font-weight: 400; }
+@font-face { font-family: Atkinson; src: url(fonts/bold.woff2) format("woff2"); font-weight: 700; }
+:root {
+  --back: #F5F8F6; --text: #14201B; --quiet: #4A5A52; --line: #C9D4CE;
+  --main: #0B5D3B; --on-main: #FFFFFF; --warn: #8A3B00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #17211D; --text: #F1F5F2; --quiet: #B4C2BA; --line: #3A4A43;
+    --main: #F2C230; --on-main: #17211D; --warn: #FFB38A;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--back); color: var(--text);
+  font: 18px/1.45 Atkinson, system-ui, sans-serif; overflow-wrap: break-word;
+}
+#app { max-width: 40rem; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
+h1 { font-size: 28px; line-height: 1.2; margin: 8px 0 4px; text-wrap: balance; }
+h2 { font-size: 20px; margin: 28px 0 4px; }
+p { margin: 8px 0; }
+a { color: inherit; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+.quiet { color: var(--quiet); }
+.small { font-size: 16px; }
+.warn { color: var(--warn); }
+button, .button {
+  font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px;
+  min-height: 48px; padding: 10px 16px; cursor: pointer; text-align: center; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.main { background: var(--main); color: var(--on-main); border-color: var(--main); font-weight: 700; }
+.link { border: 0; padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; background: var(--back); border-top: 1px solid var(--line);
+  padding: 12px max(16px, calc(50vw - 19rem)) calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 12px;
+}
+.bar > * { flex: 1; min-height: 56px; }
+.bar .main { flex: 2; }
+
+.recipe { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.recipe img, .recipe .blank { width: 72px; height: 96px; object-fit: cover; border-radius: 6px; background: var(--line); flex: none; }
+.recipe b { display: block; font-size: 20px; line-height: 1.25; }
+
+.rows li { display: flex; gap: 16px; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.rows li > :first-child, .steps li > :last-child, .recipe > :last-child, .timer a { min-width: 0; }
+.rows .amount { text-align: right; flex: none; max-width: 50%; }
+.rows b.amount { font-weight: 700; }
+.rows small { display: block; font-size: 16px; color: var(--quiet); }
+.rows .now { font-weight: 700; }
+.steps li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.steps span:first-child { color: var(--quiet); min-width: 1.5em; }
+
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.clip { display: block; width: 100%; max-height: 50vh; max-height: 50svh; object-fit: contain; margin: 4px 0 12px; cursor: pointer; }
+.clip.large { position: fixed; inset: 0; z-index: 2; width: 100vw; height: 100%; max-height: none; margin: 0; background: #000; }
+.under-clip { margin: -8px 0 4px; }
+.instruction .time {
+  min-height: 0; padding: 6px 2px; margin: -6px 0; border: 0; border-radius: 4px; display: inline; font-weight: 700;
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px;
+}
+#timers { position: sticky; top: 0; z-index: 1; }
+#timers.ringing { z-index: 3; }
+.timer { background: var(--main); color: var(--on-main); border-bottom: 1px solid var(--back); }
+.timer > div, .timer-notice > div { max-width: 40rem; margin: 0 auto; padding: 4px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.timer a { flex: 1; padding: 8px 0; text-decoration: none; }
+.timer b { font-size: 22px; font-variant-numeric: tabular-nums; margin-right: 8px; }
+.timer button { border-color: currentColor; }
+.timer :focus-visible { outline-color: currentColor; }
+.timer-notice { background: var(--back); border-bottom: 1px solid var(--line); }
+.top h2, .top label { margin: 16px 0 8px; }
+.brief { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+@media not all and (orientation: landscape) and (min-width: 600px) {
+  .adjusting .clip:not(.large) { position: sticky; top: var(--timers, 0px); height: 34vh; height: 34svh; background: var(--back); }
+}
+.nudges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.nudges button { padding: 10px 4px; }
+.wide { width: 100%; margin-top: 8px; }
+input[type=range] { width: 100%; height: 48px; margin: 0; accent-color: var(--main); }
+.instruction { font-size: 22px; line-height: 1.4; margin: 8px 0 16px; }
+.no-clip .instruction { font-size: 28px; line-height: 1.35; }
+.notice { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+@media (orientation: landscape) and (min-width: 600px) {
+  .cooking #app { max-width: 70rem; }
+  .cooking .bar { padding-left: 16px; padding-right: 16px; left: 45vw; }
+  .cooking.no-clip .bar { left: 0; }
+  .with-clip { display: grid; grid-template-columns: 42vw 1fr; gap: 0 24px; align-items: start; }
+  .with-clip .clip { height: calc(100vh - 32px - var(--timers, 0px)); height: calc(100svh - 32px - var(--timers, 0px)); max-height: none; margin: 0; position: sticky; top: calc(16px + var(--timers, 0px)); }
+  .with-clip .clip.large { position: fixed; top: 0; height: 100%; }
+}
+
+dialog { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; padding: 0; background: var(--back); color: var(--text); }
+dialog > div { max-width: 40rem; margin: 0 auto; padding: 16px 16px 110px; }
+textarea { width: 100%; min-height: 9rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--quiet); border-radius: 8px; padding: 12px; }
+label { display: block; font-weight: 700; margin: 20px 0 8px; }
+.kept { white-space: pre-wrap; }
+code { font-size: 16px; }
+</style>
+</head>
+<body>
+<div id="timers"></div>
+<main id="app"></main>
+<dialog id="sheet" aria-label="Ingredients"></dialog>
+<script nonce="NONCE">
+"use strict";
+const app = document.getElementById("app"), sheet = document.getElementById("sheet");
+const recipes = {};
+let turn = 0;  // goes up with each screen, so a slow reply can't draw over a newer one
+
+// Text always goes in as text, never as HTML: captions and web pages aren't trusted.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (name in node) node[name] = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const at = (...parts) => "#/" + parts.map(encodeURIComponent).join("/");
+
+// The browser may refuse storage. The recipe still works without it.
+const memory = {
+  get(name) { try { return localStorage.getItem(name); } catch { return null; } },
+  set(name, value) { try { localStorage.setItem(name, value); } catch {} },
+  drop(name) { try { localStorage.removeItem(name); } catch {} },
+};
+
+let stale = false;  // the screen under the ingredients sheet needs drawing again
+sheet.addEventListener("close", () => { if (stale) { stale = false; redraw(); } });
+
+function show(...children) {
+  stale = false;
+  if (sheet.open) sheet.close();
+  document.body.className = "";
+  app.replaceChildren(...children.flat(Infinity).filter(Boolean));
+  scrollTo(0, 0);
+}
+
+async function get(path, options) {
+  const reply = await fetch(path, options);
+  if (!reply.ok) throw Object.assign(new Error(), { status: reply.status });
+  return reply.json();
+}
+
+// Saves a change and returns the recipe as it is now.
+async function send(id, what, body) {
+  return recipes[id] = await get(`api/recipes/${encodeURIComponent(id)}/${what}`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+function failed(error) {
+  const gone = error.status === 404;
+  show(el("h1", {}, gone ? "Recipe not found" : "Can't reach your computer"),
+    el("p", { className: "quiet" }, gone ? "It may have been removed." : "Check that it's awake, on the same Wi-Fi, and running the cookbook."),
+    gone ? el("a", { className: "button", href: "#/" }, "All recipes") : el("button", { onclick: route }, "Retry"));
+}
+
+// --- Recipes ---
+
+function listScreen(rows) {
+  const row = r => el("li", {}, el("a", { className: "recipe", href: at("r", r.id) },
+    r.has_cover ? el("img", { src: `media/${r.id}/cover`, alt: "", loading: "lazy" }) : el("span", { className: "blank" }),
+    el("span", {}, el("b", {}, r.title),
+      el("span", { className: "small quiet" }, r.needs_attention || `${r.sources.join(" + ")} · ${count(r.clips, "clip")}`))));
+  const ready = rows.filter(r => !r.needs_attention), stuck = rows.filter(r => r.needs_attention);
+  show(el("h1", {}, "Recipes"),
+    !rows.length && [el("p", {}, "No recipes yet. On your computer, run:"), el("p", {}, el("code", {}, "uv run python app.py add <post link>"))],
+    el("ul", {}, ready.map(row)),
+    stuck.length > 0 && [el("h2", {}, "Needs attention"), el("ul", {}, stuck.map(row))]);
+}
+
+// --- Overview ---
+
+function ingredientRows(items, marked = new Set()) {
+  return el("ul", { className: "rows" }, items.map(i => el("li", { className: marked.has(i.id) ? "now" : "" },
+    el("span", {}, i.name, marked.has(i.id) && el("small", {}, "In this step"), (i.said || []).map(s => el("small", {}, s))),
+    i.amount ? el("b", { className: "amount" }, i.amount) : el("span", { className: "amount quiet" }, "not stated"))));
+}
+const stepRows = steps => el("ol", { className: "steps" }, steps.map((s, n) => el("li", {}, el("span", {}, String(n + 1)), el("span", {}, s))));
+
+function overview(r) {
+  const clips = r.steps.filter(s => s.clip && r.video).length;
+  const from = r.ingredients_from === r.steps_from ? `From the ${r.steps_from?.toLowerCase()}`
+    : `Ingredients from the ${r.ingredients_from?.toLowerCase()}, steps from the ${r.steps_from?.toLowerCase()}`;
+  const saved = Number(memory.get("step:" + r.id));
+  const resume = saved > 1 && saved <= r.steps.length;
+  show(el("a", { className: "button link", href: "#/" }, "All recipes"),
+    el("h1", {}, r.title),
+    el("p", { className: "quiet" }, [r.servings, count(r.steps.length, "step"), r.matching ? null : count(clips, "clip")].filter(Boolean).join(" · ")),
+    r.needs_attention ? el("p", { className: "warn" }, `Needs attention: ${r.needs_attention}. Add the missing part on your computer.`)
+      : el("p", { className: "quiet" }, from),
+    matchingLine(r),
+    r.set_aside.map(e => el("p", { className: "small warn" }, `Your clip change isn't used because ${e.reason}: "${e.step_text}"`)),
+    r.note && [el("h2", {}, "Your note from last time"), el("p", { className: "kept" }, r.note)],
+    el("h2", {}, "Ingredients"), ingredientRows(r.ingredients),
+    r.differences.length > 0 && [el("h2", {}, "Other versions differ"), r.differences.map(d => el("p", { className: "small" }, d))],
+    el("h2", {}, "Steps"), stepRows(r.steps.map(s => s.text)),
+    r.versions.length > 1 && [el("h2", {}, "Every version found"),
+      el("ul", {}, r.versions.map(v => el("li", {}, el("a", { className: "button link", href: at("r", r.id, "version", v.kind) }, v.name),
+        v.in_use && el("span", { className: "quiet" }, " (in use)")))),
+      r.other_choice && el("button", { className: "link", onclick: e => switchVersion(r, null, e.target) }, "Go back to the automatic choice")],
+    /^https:\/\/www\.instagram\.com\//.test(r.url) && el("p", {}, el("a", { className: "button link", href: r.url, target: "_blank", rel: "noreferrer" },
+      `Original post${r.creator ? " by " + r.creator : ""}`)),
+    !r.needs_attention && el("div", { className: "bar" },
+      resume && el("a", { className: "button", href: at("r", r.id, 1) }, "Start over"),
+      el("a", { className: "button main", href: at("r", r.id, resume ? saved : 1) }, resume ? `Resume step ${saved}` : "Start cooking")));
+}
+
+function matchingLine(r) {
+  if (r.matching === "running") return el("p", { className: "quiet", role: "status" }, "Matching clips...");
+  if (r.matching === "failed") return el("p", { className: "warn" }, "Couldn't match clips. ",
+    el("button", { className: "link", onclick: e => switchVersion(r, r.chosen, e.target, true) }, "Retry"));
+  return null;
+}
+
+async function switchVersion(r, source, button, retry = false) {
+  const mine = turn;
+  button.disabled = true;
+  try {
+    await send(r.id, "version", { source });
+    if (!retry) memory.drop("step:" + r.id);  // the steps are different now
+  } catch {
+    button.disabled = false;
+    if (mine === turn && !document.getElementById("switch-failed"))
+      button.after(el("p", { id: "switch-failed", className: "warn", role: "status" }, retry ? "Can't reach your computer. Try again." : "Not changed. Try again."));
+    return;
+  }
+  watch(r.id);
+  if (mine !== turn) return;
+  if (retry || location.hash === at("r", r.id)) redraw(); else location.hash = at("r", r.id);
+}
+
+// While clips are being matched, look for them every few seconds.
+const watched = new Set();
+function watch(id) {
+  if (watched.has(id) || recipes[id].matching !== "running") return;
+  watched.add(id);
+  setTimeout(async () => {
+    watched.delete(id);
+    try { recipes[id] = await get(`api/recipes/${encodeURIComponent(id)}`); } catch {}
+    const [, , shown, part] = location.hash.split("/").map(decodeURIComponent);
+    if (recipes[id].matching !== "running" && shown === id && (!part || Number(part)) && !location.hash.endsWith("/adjust")) {
+      if (sheet.open) stale = true; else redraw();
+    }
+    watch(id);
+  }, 3000);
+}
+
+function versionScreen(r, kind) {
+  const v = r.versions.find(v => v.kind === kind);
+  if (!v) return failed({ status: 404 });
+  const ask = el("div", { hidden: true },
+    el("p", {}, `Cook from the ${v.name.toLowerCase()} version? The other version is kept, so you can switch back.`),
+    el("button", { className: "main", onclick: e => switchVersion(r, kind, e.target) }, "Yes, switch"), " ",
+    el("button", { onclick: () => { ask.hidden = true; use.hidden = false; } }, "Cancel"));
+  const use = el("button", { onclick: () => { ask.hidden = false; use.hidden = true; } }, "Use this version");
+  show(el("a", { className: "button link", href: at("r", r.id) }, "Back to the recipe"),
+    el("h1", {}, `${v.name} version`),
+    v.in_use ? el("p", { className: "quiet" }, "You're cooking from this version.")
+      : v.usable ? [use, ask] : el("p", { className: "quiet" }, `It has no ${v.ingredients.length ? "steps" : "ingredients"}, so it can't be used on its own.`),
+    el("h2", {}, "Ingredients"), v.ingredients.length ? ingredientRows(v.ingredients) : el("p", { className: "quiet" }, "None listed"),
+    el("h2", {}, "Steps"), v.steps.length ? stepRows(v.steps) : el("p", { className: "quiet" }, "None given"));
+}
+
+// --- Timers ---
+
+const timerBox = document.getElementById("timers");
+const RING = 60, LATE = 600;  // seconds: how long it rings, and when it's too late to ring at all
+let timers = [];
+try { timers = JSON.parse(memory.get("timers")) || []; } catch {}
+const keepTimers = () => memory.set("timers", JSON.stringify(timers));
+
+let sound = null;
+function unlockSound() {  // browsers allow sound only after a tap
+  if (!timers.length) return;
+  try {
+    sound ??= new AudioContext();
+    if (sound.state !== "running") sound.resume().catch(() => {});
+  } catch {}
+}
+addEventListener("click", unlockSound);
+function beep() {
+  if (!sound) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}  // ring even when an iPhone is on silent
+  if (sound.state !== "running") { sound.resume().catch(() => {}); return; }
+  for (const wait of [0, 0.25, 0.5]) {
+    const tone = sound.createOscillator(), level = sound.createGain(), from = sound.currentTime + wait;
+    tone.frequency.value = 880;
+    level.gain.setValueAtTime(0.0001, from);
+    level.gain.exponentialRampToValueAtTime(0.6, from + 0.02);
+    level.gain.exponentialRampToValueAtTime(0.0001, from + 0.2);
+    tone.connect(level).connect(sound.destination);
+    tone.start(from); tone.stop(from + 0.22);
+  }
+}
+
+function clock(seconds) {
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = String(seconds % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+function ago(seconds) {
+  if (seconds < 60) return "just now";
+  const m = Math.floor(seconds / 60), h = Math.floor(m / 60);
+  return h ? `${h} hr ${m % 60} min ago` : `${m} min ago`;
+}
+
+function startTimer(r, n, part, place) {
+  const id = [r.id, n, place, part.text].join("/"), old = timers.find(t => t.id === id);
+  if (old && !old.done) return;  // a second tap doesn't restart it
+  timers = timers.filter(t => t !== old);
+  timers.push({ id, recipe: r.id, title: r.title, step: n, label: part.text, end: Date.now() + part.seconds * 1000, done: false });
+  keepTimers(); unlockSound(); drawTimers();
+}
+function removeTimer(t) {
+  timers = timers.filter(x => x !== t);
+  keepTimers(); drawTimers();
+}
+
+function drawTimers() {
+  const here = location.hash.split("/")[2];
+  timerBox.replaceChildren(...timers.map(t => {
+    let sure = false;
+    const time = el("b", {}), stop = el("button", { onclick: () => {
+      if (t.done || sure) return removeTimer(t);
+      sure = true; stop.textContent = "Stop it?";
+      setTimeout(() => { sure = false; if (!t.done) stop.textContent = "Stop"; }, 4000);
+    } }, t.done ? "OK" : "Stop");
+    t.show = () => {
+      const left = Math.ceil((t.end - Date.now()) / 1000);
+      const text = left > 0 ? clock(left) : `Time's up, ${ago(-left)}`;
+      if (time.textContent !== text) time.textContent = text;
+    };
+    t.show();
+    return el("div", { className: "timer", role: t.done ? "alert" : "group" }, el("div", {},
+      el("a", { href: at("r", t.recipe, t.step) }, time, `Step ${t.step}, ${t.label}`, encodeURIComponent(t.recipe) !== here && ` · ${t.title}`), stop));
+  }), ...(timers.some(t => !t.done) && !memory.get("timer-notice") ? [el("div", { className: "timer-notice small" }, el("div", {},
+    el("span", {}, "It may not ring if your phone is locked or you open another app."),
+    el("button", { className: "link", onclick: () => { memory.set("timer-notice", "seen"); drawTimers(); } }, "OK")))] : []));
+  timerBox.classList.toggle("ringing", timers.some(t => t.done));
+}
+new ResizeObserver(() => document.documentElement.style.setProperty("--timers", timerBox.offsetHeight + "px")).observe(timerBox);
+
+function tick() {
+  let ended = false, ring = false;
+  for (const t of timers) {
+    const over = (Date.now() - t.end) / 1000;
+    if (over >= 0 && !t.done) { t.done = ended = true; t.ringUntil = over < LATE ? Date.now() + RING * 1000 : 0; }
+    if (t.done && Date.now() < t.ringUntil) ring = true;
+  }
+  if (ended) {
+    keepTimers(); drawTimers();
+    if (sheet.open) sheet.close();  // it would cover the timer
+  } else timers.forEach(t => t.show?.());
+  if (ring) beep();
+}
+setInterval(tick, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+
+// --- One step ---
+
+const player = el("video", { className: "clip", muted: true, playsInline: true, preload: "auto", tabIndex: 0 });
+player.setAttribute("muted", "");
+player.setAttribute("playsinline", "");
+player.setAttribute("aria-label", "Clip of this step. Tap to enlarge.");
+let clip = null, clipFailed = null;
+
+const play = () => player.play().catch(() => {});  // refused until a tap, for example in low power mode
+function loop() {
+  if (clip && player.isConnected && (player.currentTime >= clip.end - 0.03 || player.currentTime < clip.start - 0.3 || player.ended)) {
+    if (!player.seeking) { player.currentTime = clip.start; play(); }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+function tapped() {
+  if (player.paused) play();
+  player.classList.toggle("large");
+}
+player.addEventListener("click", tapped);
+player.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tapped(); }
+  if (e.key === "Escape") player.classList.remove("large");
+});
+player.addEventListener("error", () => { if (clip && clipFailed) clipFailed(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && player.isConnected) play(); });
+
+function useClip(r, step) {
+  const address = `media/${r.id}/video?v=${r.video}`;
+  clip = step.clip;
+  player.classList.remove("large");
+  if (player.getAttribute("src") !== address || player.error) { player.src = address; player.load(); }
+  player.currentTime = clip.start;
+}
+
+function stepIngredient(u) {
+  if (u.amount) return el("li", {}, el("span", {}, u.name, u.said.map(s => el("small", {}, s))), el("b", { className: "amount" }, u.amount));
+  return el("li", {}, el("span", {}, u.total ? `${u.name}: amount for this step not stated` : `${u.name}: amount not stated`,
+    u.total && el("small", {}, `${u.total} in the whole recipe`), u.said.map(s => el("small", {}, s))));
+}
+
+let message = "";  // shown once on the next step screen
+function stepScreen(r, n, noVideo = false) {
+  const step = r.steps[n - 1], last = n === r.steps.length;
+  const withClip = step.clip && r.video && !noVideo;
+  memory.set("step:" + r.id, n);
+  const marked = new Set(step.uses.map(u => u.id));
+  const openSheet = () => {
+    sheet.replaceChildren(el("div", {}, el("h1", {}, "Ingredients"), ingredientRows(r.ingredients, marked)),
+      el("div", { className: "bar" }, el("button", { className: "main", onclick: () => sheet.close() }, "Close")));
+    sheet.showModal();
+    sheet.scrollTop = 0;
+  };
+  show(
+    !memory.get("screen-notice") && el("div", { className: "notice small" },
+      el("p", {}, "Your screen may turn off. You can set a longer auto-lock in your phone's settings."),
+      el("button", { className: "link", onclick: e => { memory.set("screen-notice", "seen"); e.target.parentNode.remove(); } }, "OK")),
+    el("div", { className: withClip ? "with-clip" : "" },
+      withClip && player,
+      el("div", {},
+        withClip && el("div", { className: "top small quiet under-clip" },
+          el("a", { className: "button link", href: at("r", r.id, n, "adjust") }, "Adjust clip"), message && el("span", { role: "status" }, message)),
+        el("div", { className: "top" }, el("h1", { className: "small quiet" }, `Step ${n} of ${r.steps.length}`),
+          el("button", { className: "link", onclick: openSheet }, "All ingredients")),
+        !withClip && (matchingLine(r) || (noVideo
+          ? el("p", { className: "warn" }, "Video unavailable. ", el("button", { className: "link", onclick: () => stepScreen(r, n) }, "Retry"))
+          : el("p", { className: "quiet" }, "No matching clip found"))),
+        el("p", { className: "instruction" }, step.parts.map((p, place) => p.seconds
+          ? el("button", { className: "time", title: "Start a timer", onclick: () => startTimer(r, n, p, place) }, p.text) : p.text)),
+        el("ul", { className: "rows" }, step.uses.map(stepIngredient)))),
+    el("div", { className: "bar" },
+      el("a", { className: "button", href: n === 1 ? at("r", r.id) : at("r", r.id, n - 1) }, "Back"),
+      el("a", { className: "button main", href: last ? at("r", r.id, "finish") : at("r", r.id, n + 1) }, last ? "Finish" : "Next")));
+  message = "";
+  document.body.className = "cooking" + (withClip ? "" : " no-clip");
+  if (withClip) {
+    clipFailed = () => stepScreen(r, n, true);
+    useClip(r, step);
+    play();
+  } else {
+    clip = null;
+    player.pause();
+  }
+}
+
+// --- Adjust a clip ---
+
+function adjustScreen(r, n) {
+  const step = r.steps[n - 1], back = at("r", r.id, n), length = r.duration, SHORTEST = 0.5;
+  if (!step.clip || !r.video) return stepScreen(r, n);
+  const now = { ...step.clip }, tidy = t => Math.round(t * 10) / 10;
+  const state = el("p", { role: "status" }), times = { start: el("span"), end: el("span") };
+  const place = el("input", { type: "range", min: 0, max: length, step: 0.1, id: "place", oninput: () => {
+    clip = null; player.pause(); player.currentTime = Number(place.value); replay.hidden = false; showPlace();
+  } });
+  const moment = el("span");
+  const showPlace = () => { moment.textContent = `${player.seeking || clip === null ? Number(place.value).toFixed(1) : player.currentTime.toFixed(1)}s`; };
+  const replay = el("button", { className: "wide", hidden: true, onclick: () => draw() }, "Play the clip");
+  const draw = () => {
+    times.start.textContent = `${now.start.toFixed(1)}s`; times.end.textContent = `${now.end.toFixed(1)}s`;
+    state.textContent = ""; replay.hidden = true;
+    clip = { ...now }; player.currentTime = now.start; play();
+  };
+  const change = (which, value) => {
+    now[which] = which === "start" ? Math.max(0, Math.min(value, now.end - SHORTEST)) : Math.min(length, Math.max(value, now.start + SHORTEST));
+    draw();
+  };
+  const row = (which, name) => [el("div", { className: "top" }, el("h2", {}, name), times[which]),
+    el("div", { className: "nudges" }, [-1, -0.5, 0.5, 1].map(d => el("button", { "aria-label": `${name} ${d > 0 ? "later" : "earlier"} by ${Math.abs(d)} seconds`,
+      onclick: () => change(which, tidy(now[which] + d)) }, `${d > 0 ? "+" : "\u2212"}${Math.abs(d)}s`))),
+    el("button", { className: "wide", onclick: () => change(which, tidy(player.currentTime)) }, `${name} at the current moment`)];
+  const save = el("button", { className: "main", onclick: async () => {
+    const mine = turn;
+    save.disabled = true; state.className = "quiet"; state.textContent = "Saving";
+    try {
+      await send(r.id, "clip", { step: n - 1, text: step.text, video: r.video, start: now.start, end: now.end });
+      if (mine === turn) { message = "Saved"; location.hash = back; }
+    } catch (error) {
+      save.disabled = false; state.className = "warn";
+      state.textContent = error.status === 409 ? "Not saved. This recipe changed on your computer. Go back and open it again." : "Not saved. Your changes are still here. Try again.";
+    }
+  } }, "Save");
+  show(el("div", { className: "with-clip" }, player, el("div", {},
+      el("h1", { className: "small quiet" }, `Adjust the clip for step ${n}`), el("p", { className: "brief" }, step.text),
+      el("div", { className: "top" }, el("label", { htmlFor: "place" }, "Look through the video"), moment), place, replay,
+      row("start", "Start"), row("end", "End"),
+      step.matched_clip && el("button", { className: "link", onclick: () => { Object.assign(now, step.matched_clip); draw(); } }, "Reset to the original times"),
+      state)),
+    el("div", { className: "bar" }, el("a", { className: "button", href: back }, "Cancel"), save));
+  document.body.className = "cooking adjusting";
+  clipFailed = () => stepScreen(r, n, true);
+  useClip(r, step);
+  draw();
+  player.ontimeupdate = () => { if (clip) place.value = player.currentTime; showPlace(); };
+}
+
+// --- Finish ---
+
+function finishScreen(r) {
+  memory.drop("step:" + r.id);
+  const draft = "note:" + r.id;
+  const box = el("textarea", { id: "note", maxLength: 5000, value: memory.get(draft) ?? r.note, oninput: () => { memory.set(draft, box.value); state.textContent = ""; } });
+  const state = el("p", { role: "status" });
+  const save = async () => {
+    const text = box.value;
+    state.className = "quiet"; state.textContent = "Saving";
+    try {
+      await send(r.id, "note", { note: text });
+      if (box.value === text) { memory.drop(draft); state.textContent = "Saved"; } else state.textContent = "";
+    } catch {
+      state.className = "warn"; state.textContent = "Not saved. Your note is still here. Try again.";
+    }
+  };
+  show(el("h1", {}, "Done. Enjoy!"), el("p", { className: "quiet" }, r.title),
+    el("label", { htmlFor: "note" }, "Anything to change next time?"), box,
+    el("button", { onclick: save }, "Save note"), state,
+    el("div", { className: "bar" }, el("a", { className: "button", href: at("r", r.id, r.steps.length) }, "Back"),
+      el("a", { className: "button main", href: "#/" }, "All recipes")));
+}
+
+// --- Which screen ---
+
+function redraw() {
+  const top = scrollY;
+  draw();
+  scrollTo(0, top);
+}
+
+function draw() {
+  const [, , id, part, kind] = location.hash.split("/").map(decodeURIComponent).concat("", "", "", "", "");
+  const r = recipes[id], n = Number(part);
+  player.ontimeupdate = null;
+  if (part === "version") versionScreen(r, kind);
+  else if (part === "finish" && !r.needs_attention) finishScreen(r);
+  else if (Number.isInteger(n) && n >= 1 && n <= r.steps.length && !r.needs_attention) (kind === "adjust" ? adjustScreen : stepScreen)(r, n);
+  else overview(r);
+}
+
+async function route() {
+  const mine = ++turn;
+  drawTimers();
+  player.ontimeupdate = null;
+  clip = null; player.pause(); player.classList.remove("large");
+  const [, , id, part] = location.hash.split("/").map(decodeURIComponent).concat("", "", "", "");
+  try {
+    if (!id) {
+      if (!app.children.length) show(el("p", { className: "quiet" }, "Loading recipes"));
+      const rows = await get("api/recipes");
+      if (mine === turn) listScreen(rows);
+      return;
+    }
+    // While cooking, use the copy already here, so a lost connection doesn't stop the recipe.
+    if (!recipes[id] || !part) {
+      if (!app.children.length) show(el("p", { className: "quiet" }, "Loading recipe"));
+      try { recipes[id] = await get(`api/recipes/${encodeURIComponent(id)}`); }
+      catch (error) { if (!recipes[id] || error.status) throw error; }
+    }
+    if (mine !== turn) return;
+    draw();
+    watch(id);
+  } catch (error) {
+    if (mine === turn) failed(error);
+  }
+}
+addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

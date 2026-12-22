@@ -1,0 +1,24 @@
+[project]
+name = "recipe-database"
+version = "0.1.0"
+description = "Turns saved Instagram posts into recipes to cook from on a phone"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "faster-whisper>=1.2.1",
+    "httpx>=0.29.0",
+    "recipe-scrapers>=15.14.0",
+    "yt-dlp>=2026.12.12",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "playwright>=1.66.1",
+    "pytest>=9.2.0",
+]

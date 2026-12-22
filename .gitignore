@@ -1,0 +1,10 @@
+# Recipes, videos and settings stay on this computer
+data/
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.gstack/
+.DS_Store
