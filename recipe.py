@@ -366,7 +366,9 @@ def amount_supported(name, amount, passage, text, other_names=()):
     claim = _normalize(amount)[0].strip()
     if not quoted or not claim:
         return False
-    core = _core_name(name)
+    # The name as written also counts: "oil from the cooked garlic".
+    whole = tuple(_singular(w) for w in _WORD.findall(_flat(_normalize(name)[0])))
+    cores = {_core_name(name), whole}
     others = [_core_name(o) for o in other_names]
     claimed = [a for g in _groups(claim) for a in g]
     rest = claim
@@ -381,11 +383,12 @@ def amount_supported(name, amount, passage, text, other_names=()):
         if claimed:
             # Read the amount from the whole text, so a passage of "1/2 tsp salt"
             # can't hide that the source says "1 1/2 tsp salt".
-            for given, lo, hi in _amounts_for(norm, core, others):
-                if at <= lo and hi <= stop and _supports(given, claimed):
-                    return True
+            for core in cores:
+                for given, lo, hi in _amounts_for(norm, core, others):
+                    if at <= lo and hi <= stop and _supports(given, claimed):
+                        return True
         else:  # "to taste"
-            for lo, hi in _mentions(norm, core, others):
+            for lo, hi in (span for core in cores for span in _mentions(norm, core, others)):
                 for m in re.finditer(re.escape(claim), norm[at:stop]):
                     a, b = at + m.start(), at + m.end()
                     between = norm[hi:a] if a >= hi else norm[b:lo]

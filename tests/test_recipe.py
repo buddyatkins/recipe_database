@@ -62,6 +62,7 @@ def supported(name, amount, text, passage=None, others=()):
     ("gochujang", "1 tbsp + 2 tsp", "27 g (1 tbsp + 2 tsp) gochujang"),
     ("coconut milk", "¾ cup + 2 tbsp", "210 g (¾ cup + 2 tbsp) unsweetened coconut milk"),
     ("garlic cloves", "4-5", "4-5 freshly minced garlic cloves, and 1 tbsp honey"),
+    ("oil from the cooked garlic", "1 tbsp", "1 tbsp oil from the cooked garlic"),
     ("ears of corn", "7-8", "Pack it nice and tight with 7-8 ears of corn"),
     ("cream", "1 cup", "Pour one cup of cream around the corn"),
 ])

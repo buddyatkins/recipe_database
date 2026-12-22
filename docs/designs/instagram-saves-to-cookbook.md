@@ -739,10 +739,14 @@ Synthesized from this review's findings. Claude's times cover writing and checki
   - Result (2026-12-22): built and run on the three chosen posts. Speech model: faster-whisper large-v3-turbo, 1.5 GB, run on this computer without any login. A 90 second video took 29 seconds, including its frames. A fresh download through this code gave a phone-ready H.264 file.
   - Findings: the Mongolian beef video is music only, so its clips must be matched from frames and on-screen text alone. Text invented from music is dropped by language certainty. The garlic pasta page appears to be Garlic Confit Pasta (drveganblog.com/garlic-confit-pasta/), confirmed by the owner ("I think it is") on 2026-12-22.
   - For T5: `add` and the paste fallback need commands. Transcripts contain mishearings, such as "high-end pepper" (probably cayenne).
-- [ ] **T4 (P1, by a mixed group of agents, owner's choice 2026-12-22)** - answer key - Write correct ingredients, steps and clip times for three posts before any AI run
+- [x] **T4 (P1, by a mixed group of agents, owner's choice 2026-12-22)** - answer key - Write correct ingredients, steps and clip times for three posts before any AI run
   - Surfaced by: Codex, clip benchmark
   - Files: data/answer-key/
   - Verify: covers one caption, one web page and one video-only post
+  - Result (2026-12-22): `data/answer-key/answer-key.json`, from 10 independent drafts (3 Haiku 5.5, 3 Sonnet 5.6, 2 Opus 5.6, 2 Codex). Disagreements were settled from the frames. The owner hasn't checked it.
+  - Limit: AI wrote the key and AI is graded by it, so a mistake they all share won't show up in the score.
+  - Codex sent these three posts' captions, page text, transcripts and frames to OpenAI. This was a one-time exception, at the owner's request, to the rule that only Anthropic receives them.
+  - For T5: the chicken steps can be split in several right ways, so score by overlap in time, not by step number. Respect `may_be_empty`, `optional` and `uncertain`. The strict amount rule rejects the caption's "3lb boneless cut" for the chuck roast, because the passage doesn't name the roast next to the amount.
   - Recipes (chosen 2026-12-22): caption, slow cooker Mongolian beef (De7PvXKh33l); web page, garlic pasta (DgBdGgTMHN5); video only, spiced red rice chicken (DeSMpIIpixD). Shrimp scampi (DZKtIrTxaPG) was dropped because its caption has no steps. It is an optional fourth, for a recipe built from two sources.
 - [ ] **T5 (P1, human: ~2 days / CC: ~10min)** - AI - Extract recipes, match clips and add the `score` command
   - Surfaced by: Tests, AI gaps
